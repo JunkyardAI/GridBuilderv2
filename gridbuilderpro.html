@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grid Builder App</title>
+  <!-- Tailwind CSS for styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js for 3D background -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.153.0/build/three.min.js"></script>
+  <!-- Material Icons font for icons -->
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <!-- Orbitron font for a futuristic look -->
+  <link href="https://fonts.googleapis.comcom/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    /* Custom styles for futuristic neon/glass UI */
+    body {
+      background: linear-gradient(135deg, #050c1b, #0a2340, #0f304f);
+      font-family: 'Orbitron', sans-serif;
+      color: #a5cfff;
+    }
+    .neon-border {
+      border: 1px solid rgba(0, 255, 255, 0.3);
+      box-shadow: 0 0 8px rgba(0, 255, 255, 0.5), inset 0 0 8px rgba(0, 255, 255, 0.3);
+    }
+    .glass {
+      background-color: rgba(20, 20, 40, 0.5);
+      backdrop-filter: blur(10px);
+    }
+    .hover-glow:hover {
+      box-shadow: 0 0 12px 3px rgba(0, 255, 255, 0.7);
+      transform: translateY(-2px);
+      transition: box-shadow 0.3s ease, transform 0.3s ease;
+    }
+    /* Icon rotation on hover */
+    .group:hover .icon-rotate {
+      transform: rotateY(180deg);
+      transition: transform 0.5s ease;
+    }
+    .icon-canvas {
+      pointer-events: none;
+      width: 48px;
+      height: 48px;
+    }
+    /* Animation for title updates */
+    @keyframes titleFade {
+      0% { opacity: 0; transform: translateY(-10px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    .animate-title {
+      animation: titleFade 0.6s ease-out;
+    }
+    /* Custom scrollbar for a cleaner look */
+    #sidePanel::-webkit-scrollbar { width: 6px; }
+    #sidePanel::-webkit-scrollbar-thumb { background: #374151; border-radius: 3px; }
+  </style>
+</head>
+<body class="text-blue-200">
+  <div class="flex h-screen">
+    <!-- Sidebar Navigation -->
+    <aside id="navSidebar" class="flex flex-col items-center glass neon-border p-2 space-y-4 w-14" aria-label="Section Navigation">
+      <button data-section="panels" class="p-2 rounded-md text-white bg-gray-700 hover-glow transition" title="Edit Panels">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1" /><rect x="13.5" y="3" width="7.5" height="7.5" rx="1" /><rect x="3" y="13.5" width="7.5" height="7.5" rx="1" /><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1" /></svg>
+      </button>
+      <button data-section="background" class="p-2 rounded-md text-gray-400 hover:text-white hover:bg-gray-700 hover-glow transition" title="Background Settings">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="8" cy="9" r="1.5" /><path stroke-linecap="round" stroke-linejoin="round" d="M6 16L12 10L18 16" /></svg>
+      </button>
+      <button data-section="metadata" class="p-2 rounded-md text-gray-400 hover:text-white hover:bg-gray-700 hover-glow transition" title="Metadata Settings">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path stroke-linecap="round" stroke-linejoin="round" d="M12 16v-4" /><path stroke-linecap="round" d="M12 8h.01" /></svg>
+      </button>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex flex-col flex-1 relative">
+      <header class="flex items-center glass neon-border px-4 py-2">
+        <h1 id="projectTitleDisplay" class="text-lg font-semibold flex-grow">My Project</h1>
+        <p id="projectDescDisplay" class="text-sm text-gray-400"></p>
+      </header>
+      <div id="previewArea" class="relative flex-1 overflow-auto">
+        <canvas id="bgCanvas" class="absolute inset-0 w-full h-full z-0 pointer-events-none"></canvas>
+        <div id="panelPreview" class="relative z-10 p-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          <!-- Panels are dynamically inserted here -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Logger -->
+    <div id="liveLog" class="fixed bottom-4 right-4 glass neon-border text-xs text-blue-200 p-2 rounded w-72 max-h-40 overflow-y-auto pointer-events-auto hidden md:block">
+      <div class="flex justify-between items-center mb-1">
+        <span class="font-semibold">Action Logger</span>
+        <button id="clearLogBtn" class="text-xs text-red-400 hover:text-red-200" title="Clear log">Clear</button>
+      </div>
+      <div id="liveLogEntries"></div>
+    </div>
+
+    <!-- Settings Side Panel -->
+    <aside id="sidePanel" class="w-full md:w-1/3 md:max-w-sm glass neon-border overflow-y-auto absolute inset-0 md:relative hidden md:block">
+      <div class="flex justify-end border-b border-gray-700 p-2 md:hidden">
+        <button id="closePanelBtn" class="text-gray-400 hover:text-white text-xl">&times;</button>
+      </div>
+      
+      <!-- Panels Section -->
+      <div id="section-panels" class="p-4">
+        <h2 class="text-xl font-semibold mb-4">Panels</h2>
+        <div class="flex justify-between items-center mb-3">
+          <span class="text-sm font-medium">Panels List</span>
+          <button id="addPanelBtn" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium py-1 px-2 rounded hover-glow transition">+ Add Panel</button>
+        </div>
+        <ul id="panelList" class="space-y-1 mb-4 max-h-64 overflow-y-auto neon-border glass rounded p-1"></ul>
+        <div id="panelDetails" class="hidden border-t border-cyan-600 mt-4 pt-4">
+          <h3 class="text-lg font-medium mb-2">Edit Panel</h3>
+          <label class="block text-sm font-medium">Title</label>
+          <input id="panelTitleInput" type="text" class="w-full mb-3 p-2 rounded glass neon-border text-blue-100 placeholder-blue-400" />
+          <label class="block text-sm font-medium">Content</label>
+          <textarea id="panelContentInput" class="w-full mb-3 p-2 rounded glass neon-border text-blue-100 placeholder-blue-400 h-20"></textarea>
+          <label class="block text-sm font-medium">Link (URL)</label>
+          <input id="panelLinkInput" type="url" placeholder="https://example.com" class="w-full mb-3 p-2 rounded glass neon-border text-blue-100 placeholder-blue-400" />
+          <label class="block text-sm font-medium">Icon Type</label>
+          <select id="panelIconTypeSelect" class="w-full mb-3 p-2 rounded glass neon-border text-blue-100 text-sm">
+            <option value="material">Material Icon</option>
+            <option value="3d">3D Shape</option>
+          </select>
+          <label class="block text-sm font-medium">Icon/Shape</label>
+          <input id="panelIconNameInput" type="text" placeholder="e.g. home" class="w-full mb-3 p-2 rounded glass neon-border text-blue-100 placeholder-blue-400" list="materialIconList" />
+          <select id="panelShapeSelect" class="w-full mb-3 p-2 rounded glass neon-border text-blue-100 text-sm hidden">
+            <option value="cube">Cube</option><option value="sphere">Sphere</option><option value="torus">Torus</option><option value="cone">Cone</option><option value="cylinder">Cylinder</option>
+          </select>
+          <div class="flex space-x-2">
+            <button id="donePanelBtn" class="flex-grow bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium py-1 px-3 rounded hover-glow transition">Done</button>
+            <button id="duplicatePanelBtn" class="bg-yellow-600 hover:bg-yellow-500 text-white text-xs font-medium py-1 px-3 rounded hover-glow transition">Duplicate</button>
+            <button id="deletePanelBtn" class="bg-red-600 hover:bg-red-500 text-white text-xs font-medium py-1 px-3 rounded hover-glow transition">Delete</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Background Section -->
+      <div id="section-background" class="hidden p-4">
+        <h2 class="text-xl font-semibold mb-4">Background</h2>
+        <label class="flex items-center mb-3 text-sm"><input type="checkbox" id="bgToggle" class="mr-2 h-4 w-4 text-blue-500" checked /> Enable 3D background</label>
+        <div id="bgColorSection" class="mb-3 pl-6 hidden">
+          <label class="block text-sm font-medium">Background Color</label>
+          <input type="color" id="bgColorInput" value="#050c1b" class="mt-1" />
+        </div>
+        <div id="bgTypeSection" class="mb-3 pl-6">
+          <label class="block text-sm font-medium">Background Style</label>
+          <select id="bgTypeSelect" class="mt-1 w-full p-2 rounded glass neon-border text-blue-100 text-sm">
+            <option value="starfield">Starfield</option><option value="cubes">Rotating Cubes</option><option value="helix">Helix</option><option value="grid">Holographic Grid</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Metadata Section -->
+      <div id="section-metadata" class="hidden p-4">
+        <h2 class="text-xl font-semibold mb-4">Metadata & Export</h2>
+        <label class="block text-sm font-medium">Project Title</label>
+        <input id="projectTitleInput" type="text" class="w-full mb-3 p-2 rounded glass neon-border text-blue-100 placeholder-blue-400" />
+        <label class="block text-sm font-medium">Description</label>
+        <textarea id="projectDescInput" class="w-full mb-3 p-2 rounded glass neon-border text-blue-100 placeholder-blue-400 h-16"></textarea>
+        <div class="text-sm font-medium mb-2">Layout Style:</div>
+        <div class="flex items-center mb-3 space-x-4">
+          <label><input type="radio" name="layout" value="grid" class="form-radio text-blue-500" checked> Grid</label>
+          <label><input type="radio" name="layout" value="list" class="form-radio text-blue-500"> List</label>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            <button id="exportBtn" class="bg-green-600 hover:bg-green-500 text-white text-xs font-medium py-2 px-3 rounded hover-glow transition">Save (JSON)</button>
+            <button id="importBtn" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium py-2 px-3 rounded hover-glow transition">Load (JSON)</button>
+        </div>
+        <button id="exportSiteBtn" class="w-full bg-purple-600 hover:bg-purple-500 text-white font-medium py-2 px-3 rounded mt-2 hover-glow transition">Download Site (HTML)</button>
+        <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+        <button id="resetBtn" class="w-full bg-gray-600 hover:bg-gray-500 text-white text-xs font-medium py-1 px-3 rounded mt-4 hover-glow transition">Reset to Default</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Datalist for Material Icon suggestions -->
+  <datalist id="materialIconList">
+    <option value="home"></option><option value="info"></option><option value="settings"></option><option value="favorite"></option><option value="lightbulb"></option>
+  </datalist>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // ---- STATE MANAGEMENT ----
+      let state = {};
+      const DEFAULT_STATE = {
+        panels: [
+          { id: 1, title: 'Panel 1', content: 'Welcome to the Grid Builder!', link: '', iconType: 'material', iconName: 'grid_view' },
+          { id: 2, title: 'Panel 2', content: 'Click the icons on the left to get started.', link: '', iconType: '3d', iconName: 'sphere' }
+        ],
+        projectTitle: 'My Awesome Grid',
+        projectDescription: 'A cool page made with the Grid Builder.',
+        layoutMode: 'grid',
+        bg3D: true,
+        bgColor: '#050c1b',
+        bgType: 'starfield',
+        nextPanelId: 3,
+        selectedPanelId: null,
+      };
+
+      // ---- DOM ELEMENT REFERENCES ----
+      const getEl = (id) => document.getElementById(id);
+      const queryAll = (selector) => document.querySelectorAll(selector);
+
+      const previewArea = getEl('previewArea');
+      const panelPreviewEl = getEl('panelPreview');
+      const panelListEl = getEl('panelList');
+      const panelDetailsEl = getEl('panelDetails');
+      const panelTitleInput = getEl('panelTitleInput');
+      const panelContentInput = getEl('panelContentInput');
+      const panelLinkInput = getEl('panelLinkInput');
+      const panelIconTypeSelect = getEl('panelIconTypeSelect');
+      const panelIconNameInput = getEl('panelIconNameInput');
+      const panelShapeSelect = getEl('panelShapeSelect');
+      const projectTitleDisplay = getEl('projectTitleDisplay');
+      const projectDescDisplay = getEl('projectDescDisplay');
+      const projectTitleInputEl = getEl('projectTitleInput');
+      const projectDescInputEl = getEl('projectDescInput');
+      const layoutRadios = queryAll('input[name="layout"]');
+      const bgToggle = getEl('bgToggle');
+      const bgColorSection = getEl('bgColorSection');
+      const bgColorInput = getEl('bgColorInput');
+      const bgTypeSection = getEl('bgTypeSection');
+      const bgTypeSelect = getEl('bgTypeSelect');
+      const sidePanel = getEl('sidePanel');
+      const navButtons = queryAll('#navSidebar button');
+      const bgCanvas = getEl('bgCanvas');
+      const logEntriesContainer = getEl('liveLogEntries');
+      const logContainer = getEl('liveLog');
+
+      let currentSection = 'panels';
+      let draggedPanelId = null;
+
+      // ---- LOGGER ----
+      const log = (message) => {
+        const ts = new Date().toLocaleTimeString();
+        const entry = document.createElement('div');
+        entry.innerHTML = `<span class="text-gray-500">[${ts}]</span> ${message}`;
+        logEntriesContainer.appendChild(entry);
+        logContainer.scrollTop = logContainer.scrollHeight;
+      };
+      getEl('clearLogBtn').addEventListener('click', () => { logEntriesContainer.innerHTML = ''; });
+
+      // ---- CORE FUNCTIONS ----
+      
+      function updateUI() {
+        Object.keys(iconRenderers).forEach(key => delete iconRenderers[key]);
+        projectTitleDisplay.textContent = state.projectTitle;
+        projectDescDisplay.textContent = state.projectDescription;
+        panelPreviewEl.className = `relative z-10 p-4 gap-4 ${state.layoutMode === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3' : 'flex flex-col'}`;
+        panelPreviewEl.innerHTML = state.panels.map(panel => {
+          const isSelected = panel.id === state.selectedPanelId;
+          const borderClass = isSelected ? 'border-2 border-blue-500' : 'border border-gray-600';
+          const iconHTML = panel.iconType === 'material'
+            ? `<span class="material-icons icon-rotate block text-3xl text-blue-400 mb-2 mx-auto">${panel.iconName || 'grid_view'}</span>`
+            : `<canvas id="icon-canvas-${panel.id}" class="icon-canvas icon-rotate mb-2 mx-auto"></canvas>`;
+          const cardInner = `<div class="w-full p-4 rounded glass ${borderClass} group transition-transform duration-200">
+              ${iconHTML}
+              <h3 class="text-lg font-semibold mb-1 text-center">${panel.title}</h3>
+              <p class="text-gray-300 text-sm text-center">${panel.content}</p>
+            </div>`;
+          return panel.link ? `<a href="${normalizeLink(panel.link)}" target="_blank" class="block">${cardInner}</a>` : cardInner;
+        }).join('');
+        setupIcons();
+        panelListEl.innerHTML = state.panels.map(panel => {
+          const isSelected = panel.id === state.selectedPanelId;
+          return `<li data-id="${panel.id}" draggable="true" class="p-2 rounded cursor-pointer ${isSelected ? 'bg-gray-700 text-white' : 'hover:bg-gray-700'}">${panel.title}</li>`;
+        }).join('');
+        projectTitleInputEl.value = state.projectTitle;
+        projectDescInputEl.value = state.projectDescription;
+        layoutRadios.forEach(radio => radio.checked = radio.value === state.layoutMode);
+        bgToggle.checked = state.bg3D;
+        bgColorInput.value = state.bgColor;
+        bgTypeSelect.value = state.bgType;
+        const show3D = state.bg3D;
+        bgColorSection.classList.toggle('hidden', show3D);
+        bgTypeSection.classList.toggle('hidden', !show3D);
+        bgCanvas.style.display = show3D ? '' : 'none';
+        document.body.style.backgroundColor = show3D ? '' : state.bgColor;
+        if (show3D) {
+          setupBackground(state.bgType);
+          renderer.setAnimationLoop(animateBackground);
+        } else {
+          renderer.setAnimationLoop(null);
+        }
+      }
+
+      function selectPanel(id) {
+        state.selectedPanelId = id;
+        if (id !== null) {
+          const panel = state.panels.find(p => p.id === id);
+          if (panel) {
+            panelTitleInput.value = panel.title;
+            panelContentInput.value = panel.content;
+            panelLinkInput.value = panel.link || '';
+            panelIconTypeSelect.value = panel.iconType || 'material';
+            const is3D = panel.iconType === '3d';
+            panelIconNameInput.classList.toggle('hidden', is3D);
+            panelShapeSelect.classList.toggle('hidden', !is3D);
+            if (is3D) {
+              panelShapeSelect.value = panel.iconName || 'cube';
+            } else {
+              panelIconNameInput.value = panel.iconName || '';
+            }
+            panelDetailsEl.classList.remove('hidden');
+          }
+        } else {
+          panelDetailsEl.classList.add('hidden');
+        }
+        updateUI();
+      }
+
+      function showSection(sectionName) {
+        currentSection = sectionName;
+        queryAll('[id^="section-"]').forEach(el => el.classList.add('hidden'));
+        getEl(`section-${sectionName}`).classList.remove('hidden');
+        navButtons.forEach(btn => {
+          const isActive = btn.dataset.section === sectionName;
+          btn.classList.toggle('bg-gray-700', isActive);
+          btn.classList.toggle('text-white', isActive);
+          btn.classList.toggle('text-gray-400', !isActive);
+        });
+      }
+
+      function normalizeLink(url) {
+        if (!url) return '';
+        const trimmed = url.trim();
+        if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('mailto:')) {
+          return trimmed;
+        }
+        return 'https://' + trimmed;
+      }
+      
+      function initializeState() {
+        state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+        log('Application reset to default state.');
+        selectPanel(null);
+        updateUI();
+      }
+
+      // ---- THREE.JS BACKGROUND ----
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(75, previewArea.clientWidth / previewArea.clientHeight, 0.1, 1000);
+      camera.position.z = 60;
+      const renderer = new THREE.WebGLRenderer({ canvas: bgCanvas, antialias: true });
+      renderer.setSize(previewArea.clientWidth, previewArea.clientHeight);
+      renderer.setClearColor(0x050c1b, 1);
+      let backgroundObjects = [];
+
+      function setupBackground(type) {
+        backgroundObjects.forEach(obj => scene.remove(obj));
+        backgroundObjects = [];
+        if (type === 'starfield') {
+            const starGeometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(5000 * 3);
+            for (let i = 0; i < positions.length; i += 3) {
+                positions[i] = THREE.MathUtils.randFloatSpread(200);
+                positions[i + 1] = THREE.MathUtils.randFloatSpread(200);
+                positions[i + 2] = THREE.MathUtils.randFloatSpread(200);
+            }
+            starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xffffff, size: 0.5 }));
+            scene.add(stars);
+            backgroundObjects.push(stars);
+        } else if (type === 'cubes') {
+            const material = new THREE.MeshStandardMaterial({ color: 0x00aaff, roughness: 0.6, metalness: 0.3 });
+            const ambient = new THREE.AmbientLight(0x404040);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+            dirLight.position.set(0, 50, 50);
+            scene.add(ambient, dirLight);
+            backgroundObjects.push(ambient, dirLight);
+            for (let i = 0; i < 40; i++) {
+                const cube = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), material);
+                cube.position.set(THREE.MathUtils.randFloatSpread(100), THREE.MathUtils.randFloatSpread(60), THREE.MathUtils.randFloatSpread(100));
+                cube.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+                scene.add(cube);
+                backgroundObjects.push(cube);
+            }
+        } else if (type === 'helix') {
+            const group = new THREE.Group();
+            const material = new THREE.MeshStandardMaterial({ color: 0xff66cc, roughness: 0.5, metalness: 0.2 });
+            for (let i = 0; i < 200; i++) {
+                const t = i / 200;
+                const angle = t * 4 * Math.PI * 2;
+                const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 8), material);
+                sphere.position.set(Math.cos(angle) * 30, (t - 0.5) * 80, Math.sin(angle) * 30);
+                group.add(sphere);
+            }
+            const light = new THREE.PointLight(0xffffff, 0.8);
+            light.position.set(0, 0, 60);
+            group.add(light);
+            scene.add(group);
+            backgroundObjects.push(group);
+        } else if (type === 'grid') {
+            const grid = new THREE.GridHelper(200, 50, 0x00ffff, 0x004080);
+            grid.material.transparent = true;
+            grid.material.opacity = 0.25;
+            grid.position.y = -40;
+            scene.add(grid);
+            backgroundObjects.push(grid);
+        }
+      }
+
+      function animateBackground() {
+        backgroundObjects.forEach(obj => {
+          obj.rotation.y += 0.001;
+          obj.rotation.x += 0.0005;
+        });
+        renderer.render(scene, camera);
+      }
+
+      // ---- ICON RENDERING ----
+      const iconRenderers = {};
+      function setupIcons() {
+        state.panels.forEach(panel => {
+          if (panel.iconType === '3d') {
+            const canvas = getEl(`icon-canvas-${panel.id}`);
+            if (!canvas || iconRenderers[panel.id]) return;
+            const sceneIcon = new THREE.Scene();
+            const cameraIcon = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+            cameraIcon.position.z = 5;
+            let geometry;
+            switch(panel.iconName) {
+                case 'sphere': geometry = new THREE.SphereGeometry(1.2, 16, 16); break;
+                case 'torus': geometry = new THREE.TorusGeometry(1.2, 0.4, 12, 18); break;
+                case 'cone': geometry = new THREE.ConeGeometry(1.2, 2.5, 16); break;
+                case 'cylinder': geometry = new THREE.CylinderGeometry(1.1, 1.1, 2.5, 16); break;
+                default: geometry = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+            }
+            const materialIcon = new THREE.MeshStandardMaterial({ color: 0x00ccff, roughness: 0.5, metalness: 0.5 });
+            const meshIcon = new THREE.Mesh(geometry, materialIcon);
+            sceneIcon.add(meshIcon);
+            sceneIcon.add(new THREE.AmbientLight(0xffffff, 0.6));
+            const pointIcon = new THREE.PointLight(0xffffff, 0.7);
+            pointIcon.position.set(3, 3, 4);
+            sceneIcon.add(pointIcon);
+            const rendererIcon = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+            rendererIcon.setSize(canvas.clientWidth, canvas.clientHeight);
+            rendererIcon.setPixelRatio(window.devicePixelRatio);
+            iconRenderers[panel.id] = { renderer: rendererIcon, scene: sceneIcon, camera: cameraIcon, mesh: meshIcon };
+          }
+        });
+      }
+
+      function animateIcons() {
+        Object.values(iconRenderers).forEach(({ renderer, scene, camera, mesh }) => {
+            if (mesh) {
+                mesh.rotation.x += 0.02;
+                mesh.rotation.y += 0.03;
+                renderer.render(scene, camera);
+            }
+        });
+        requestAnimationFrame(animateIcons);
+      }
+      requestAnimationFrame(animateIcons);
+
+      // ---- EVENT LISTENERS ----
+      panelListEl.addEventListener('click', e => {
+        const li = e.target.closest('li[data-id]');
+        if (li) selectPanel(Number(li.dataset.id));
+      });
+      panelListEl.addEventListener('dragstart', e => {
+        const li = e.target.closest('li[data-id]');
+        if (li) {
+          draggedPanelId = Number(li.dataset.id);
+          e.dataTransfer.effectAllowed = 'move';
+        }
+      });
+      panelListEl.addEventListener('dragover', e => e.preventDefault());
+      panelListEl.addEventListener('drop', e => {
+        e.preventDefault();
+        const li = e.target.closest('li[data-id]');
+        if (!li || draggedPanelId === null) return;
+        const targetId = Number(li.dataset.id);
+        const fromIndex = state.panels.findIndex(p => p.id === draggedPanelId);
+        const toIndex = state.panels.findIndex(p => p.id === targetId);
+        if (fromIndex !== -1 && toIndex !== -1) {
+          const [moved] = state.panels.splice(fromIndex, 1);
+          state.panels.splice(toIndex, 0, moved);
+          log(`Moved panel "${moved.title}"`);
+          updateUI();
+        }
+        draggedPanelId = null;
+      });
+
+      const updateSelectedPanel = (key, value) => {
+        if (state.selectedPanelId === null) return;
+        const panel = state.panels.find(p => p.id === state.selectedPanelId);
+        if (panel) {
+          panel[key] = value;
+          updateUI();
+        }
+      };
+      panelTitleInput.addEventListener('input', () => updateSelectedPanel('title', panelTitleInput.value));
+      panelContentInput.addEventListener('input', () => updateSelectedPanel('content', panelContentInput.value));
+      panelLinkInput.addEventListener('input', () => updateSelectedPanel('link', panelLinkInput.value));
+      panelIconNameInput.addEventListener('input', () => updateSelectedPanel('iconName', panelIconNameInput.value));
+      panelShapeSelect.addEventListener('change', () => updateSelectedPanel('iconName', panelShapeSelect.value));
+      panelIconTypeSelect.addEventListener('change', () => {
+        const type = panelIconTypeSelect.value;
+        updateSelectedPanel('iconType', type);
+        updateSelectedPanel('iconName', type === '3d' ? 'cube' : 'grid_view');
+        selectPanel(state.selectedPanelId);
+      });
+
+      getEl('addPanelBtn').addEventListener('click', () => {
+        const newPanel = { id: state.nextPanelId++, title: 'New Panel', content: '', link: '', iconType: 'material', iconName: 'grid_view' };
+        state.panels.push(newPanel);
+        log('Added new panel.');
+        selectPanel(newPanel.id);
+        panelTitleInput.focus();
+      });
+      getEl('duplicatePanelBtn').addEventListener('click', () => {
+        if (state.selectedPanelId === null) return;
+        const source = state.panels.find(p => p.id === state.selectedPanelId);
+        const index = state.panels.indexOf(source);
+        const clone = { ...source, id: state.nextPanelId++, title: source.title + ' Copy' };
+        state.panels.splice(index + 1, 0, clone);
+        log(`Duplicated panel "${source.title}".`);
+        selectPanel(clone.id);
+      });
+      getEl('deletePanelBtn').addEventListener('click', () => {
+        if (state.selectedPanelId === null) return;
+        if (confirm('Are you sure you want to delete this panel?')) {
+          const index = state.panels.findIndex(p => p.id === state.selectedPanelId);
+          const [deleted] = state.panels.splice(index, 1);
+          log(`Deleted panel "${deleted.title}".`);
+          selectPanel(null);
+        }
+      });
+      getEl('donePanelBtn').addEventListener('click', () => {
+        log('Finished editing panel.');
+        selectPanel(null);
+      });
+      
+      projectTitleInputEl.addEventListener('input', () => { state.projectTitle = projectTitleInputEl.value; updateUI(); });
+      projectDescInputEl.addEventListener('input', () => { state.projectDescription = projectDescInputEl.value; updateUI(); });
+      layoutRadios.forEach(radio => radio.addEventListener('change', () => { if (radio.checked) { state.layoutMode = radio.value; updateUI(); }}));
+      bgToggle.addEventListener('change', () => { state.bg3D = bgToggle.checked; updateUI(); });
+      bgColorInput.addEventListener('input', () => { state.bgColor = bgColorInput.value; updateUI(); });
+      bgTypeSelect.addEventListener('change', () => { state.bgType = bgTypeSelect.value; updateUI(); });
+
+      navButtons.forEach(btn => btn.addEventListener('click', () => {
+        showSection(btn.dataset.section);
+        if (window.innerWidth < 768) sidePanel.classList.remove('hidden');
+      }));
+      getEl('closePanelBtn').addEventListener('click', () => sidePanel.classList.add('hidden'));
+
+      getEl('resetBtn').addEventListener('click', () => {
+        if (confirm('Are you sure you want to reset everything? All unsaved changes will be lost.')) {
+            initializeState();
+        }
+      });
+      getEl('exportBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'grid-design.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        log('Saved design to JSON.');
+      });
+      getEl('importBtn').addEventListener('click', () => getEl('importJsonInput').click());
+      getEl('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            try {
+              const importedState = JSON.parse(event.target.result);
+              if (importedState && Array.isArray(importedState.panels)) {
+                state = { ...DEFAULT_STATE, ...importedState };
+                log('Successfully loaded design from file.');
+                selectPanel(null);
+                updateUI();
+              } else { throw new Error('Invalid file format.'); }
+            } catch (err) {
+              log(`Error loading file: ${err.message}`);
+              alert('Could not load the design. The file might be corrupted or in the wrong format.');
+            }
+          };
+          reader.readAsText(file);
+        }
+      });
+
+      // ---- EXPORT SITE ----
+      // FIX: The embedded script is now complete and correctly formatted.
+      getEl('exportSiteBtn').addEventListener('click', () => {
+        log('Generating HTML file...');
+        const esc = (str) => String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        const exportData = {
+            panels: state.panels.map(p => ({...p, safeTitle: esc(p.title), safeContent: esc(p.content), link: normalizeLink(p.link)})),
+            title: esc(state.projectTitle),
+            description: esc(state.projectDescription),
+            layout: state.layoutMode,
+            bg3D: state.bg3D,
+            bgColor: state.bgColor,
+            bgType: state.bgType
+        };
+        const panelContainerClasses = exportData.layout === 'grid' ? 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4' : 'flex flex-col gap-4';
+        
+        // This function generates the self-contained script for the exported HTML file.
+        const generateExportScript = () => {
+            return `
+        const data = ${JSON.stringify(exportData)};
+        document.addEventListener('DOMContentLoaded', () => {
+            const panelContainer = document.getElementById('panelContainer');
+            panelContainer.innerHTML = data.panels.map(panel => {
+                const iconHTML = panel.iconType === 'material'
+                    ? \`<span class="material-icons icon-rotate block text-3xl text-blue-400 mb-2 mx-auto">\${panel.iconName || 'grid_view'}</span>\`
+                    : \`<canvas id="icon-canvas-\${panel.id}" class="icon-canvas icon-rotate mb-2 mx-auto"></canvas>\`;
+                const cardInner = \`<div class="w-full p-4 rounded bg-gray-700/50 backdrop-blur-sm border border-gray-600 group transition-transform duration-200">
+                    \${iconHTML}
+                    <h3 class="text-lg font-semibold mb-1 text-center">\${panel.safeTitle}</h3>
+                    <p class="text-gray-300 text-sm text-center">\${panel.safeContent}</p>
+                </div>\`;
+                return panel.link ? \`<a href="\${panel.link}" target="_blank" class="block">\${cardInner}</a>\` : cardInner;
+            }).join('');
+
+            const iconRenderers = {};
+            function setupIcons() {
+                data.panels.forEach(panel => {
+                    if (panel.iconType === '3d') {
+                        const canvas = document.getElementById(\`icon-canvas-\${panel.id}\`);
+                        if (!canvas || iconRenderers[panel.id]) return;
+                        const sceneIcon = new THREE.Scene();
+                        const cameraIcon = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+                        cameraIcon.position.z = 5;
+                        let geometry;
+                        switch(panel.iconName) {
+                            case 'sphere': geometry = new THREE.SphereGeometry(1.2, 16, 16); break;
+                            case 'torus': geometry = new THREE.TorusGeometry(1.2, 0.4, 12, 18); break;
+                            case 'cone': geometry = new THREE.ConeGeometry(1.2, 2.5, 16); break;
+                            case 'cylinder': geometry = new THREE.CylinderGeometry(1.1, 1.1, 2.5, 16); break;
+                            default: geometry = new THREE.BoxGeometry(1.5, 1.5, 1.5);
+                        }
+                        const materialIcon = new THREE.MeshStandardMaterial({ color: 0x00ccff, roughness: 0.5, metalness: 0.5 });
+                        const meshIcon = new THREE.Mesh(geometry, materialIcon);
+                        sceneIcon.add(meshIcon);
+                        sceneIcon.add(new THREE.AmbientLight(0xffffff, 0.6));
+                        const pointIcon = new THREE.PointLight(0xffffff, 0.7);
+                        pointIcon.position.set(3, 3, 4);
+                        sceneIcon.add(pointIcon);
+                        const rendererIcon = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+                        rendererIcon.setSize(canvas.clientWidth, canvas.clientHeight);
+                        rendererIcon.setPixelRatio(window.devicePixelRatio);
+                        iconRenderers[panel.id] = { renderer: rendererIcon, scene: sceneIcon, camera: cameraIcon, mesh: meshIcon };
+                    }
+                });
+            }
+
+            function animateIcons() {
+                Object.values(iconRenderers).forEach(({ renderer, scene, camera, mesh }) => {
+                    if (mesh) {
+                        mesh.rotation.x += 0.02;
+                        mesh.rotation.y += 0.03;
+                        renderer.render(scene, camera);
+                    }
+                });
+                requestAnimationFrame(animateIcons);
+            }
+            
+            if (data.bg3D) {
+                const scene = new THREE.Scene();
+                const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+                camera.position.z = 60;
+                const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('bgCanvas'), antialias: true, alpha: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                let backgroundObjects = [];
+
+                // Re-implement the full background setup logic here
+                const type = data.bgType;
+                if (type === 'starfield') {
+                    const starGeometry = new THREE.BufferGeometry();
+                    const positions = new Float32Array(5000 * 3);
+                    for (let i = 0; i < positions.length; i += 3) {
+                        positions[i] = THREE.MathUtils.randFloatSpread(200);
+                        positions[i + 1] = THREE.MathUtils.randFloatSpread(200);
+                        positions[i + 2] = THREE.MathUtils.randFloatSpread(200);
+                    }
+                    starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                    const stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xffffff, size: 0.5 }));
+                    scene.add(stars);
+                    backgroundObjects.push(stars);
+                } else if (type === 'cubes') {
+                    const material = new THREE.MeshStandardMaterial({ color: 0x00aaff, roughness: 0.6, metalness: 0.3 });
+                    const ambient = new THREE.AmbientLight(0x404040);
+                    const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+                    dirLight.position.set(0, 50, 50);
+                    scene.add(ambient, dirLight);
+                    backgroundObjects.push(ambient, dirLight);
+                    for (let i = 0; i < 40; i++) {
+                        const cube = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), material);
+                        cube.position.set(THREE.MathUtils.randFloatSpread(100), THREE.MathUtils.randFloatSpread(60), THREE.MathUtils.randFloatSpread(100));
+                        cube.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+                        scene.add(cube);
+                        backgroundObjects.push(cube);
+                    }
+                } else if (type === 'helix') {
+                    const group = new THREE.Group();
+                    const material = new THREE.MeshStandardMaterial({ color: 0xff66cc, roughness: 0.5, metalness: 0.2 });
+                    for (let i = 0; i < 200; i++) {
+                        const t = i / 200;
+                        const angle = t * 4 * Math.PI * 2;
+                        const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 8), material);
+                        sphere.position.set(Math.cos(angle) * 30, (t - 0.5) * 80, Math.sin(angle) * 30);
+                        group.add(sphere);
+                    }
+                    const light = new THREE.PointLight(0xffffff, 0.8);
+                    light.position.set(0, 0, 60);
+                    group.add(light);
+                    scene.add(group);
+                    backgroundObjects.push(group);
+                } else if (type === 'grid') {
+                    const grid = new THREE.GridHelper(200, 50, 0x00ffff, 0x004080);
+                    grid.material.transparent = true;
+                    grid.material.opacity = 0.25;
+                    grid.position.y = -40;
+                    scene.add(grid);
+                    backgroundObjects.push(grid);
+                }
+
+                function animateBackground() {
+                    backgroundObjects.forEach(obj => {
+                      obj.rotation.y += 0.001;
+                      obj.rotation.x += 0.0005;
+                    });
+                    renderer.render(scene, camera);
+                }
+                renderer.setAnimationLoop(animateBackground);
+                window.addEventListener('resize', () => {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+            }
+            setupIcons();
+            animateIcons();
+        });
+            `;
+        };
+
+        const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${exportData.title}</title>
+    <script src="https://cdn.tailwindcss.com"><\/script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.153.0/build/three.min.js"><\/script>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <style>
+        body { margin: 0; background-color: ${exportData.bgColor}; color: #eee; font-family: sans-serif; }
+        .icon-canvas { width: 48px; height: 48px; pointer-events: none; }
+        .group:hover .icon-rotate { transform: rotateY(180deg); transition: transform 0.5s ease; }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen" style="background-color:${exportData.bg3D ? '#050c1b' : exportData.bgColor};">
+    <header class="flex items-center bg-gray-800/50 backdrop-blur-sm px-4 py-2 border-b border-gray-700">
+        <h1 class="text-lg font-semibold flex-grow">${exportData.title}</h1>
+        <p class="text-sm text-gray-400">${exportData.description}</p>
+    </header>
+    <div id="previewArea" class="relative flex-1 overflow-auto">
+        ${exportData.bg3D ? '<canvas id="bgCanvas" class="absolute inset-0 w-full h-full z-0"></canvas>' : ''}
+        <div id="panelContainer" class="relative z-10 p-4 ${panelContainerClasses}"></div>
+    </div>
+    <script>${generateExportScript()}<\/script>
+</body>
+</html>`;
+
+        const blob = new Blob([html], { type: 'text/html' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'index.html';
+        a.click();
+        URL.revokeObjectURL(url);
+        log('Downloaded site as HTML.');
+      });
+
+      // Window resize handling
+      window.addEventListener('resize', () => {
+        camera.aspect = previewArea.clientWidth / previewArea.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(previewArea.clientWidth, previewArea.clientHeight);
+        if (window.innerWidth >= 768) {
+            sidePanel.classList.remove('hidden');
+        }
+      });
+      
+      window.addEventListener('beforeunload', (e) => {
+        e.preventDefault();
+        e.returnValue = '';
+      });
+
+      // ---- INITIALIZATION ----
+      initializeState();
+      showSection('panels');
+    });
+  </script>
+</body>
+</html>
